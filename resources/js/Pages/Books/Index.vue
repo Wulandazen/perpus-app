@@ -1,8 +1,8 @@
-
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Link, router } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { ref, computed, watch, onBeforeUnmount } from 'vue';
+import axios from 'axios';
 
 const props = defineProps({
     books: Object,
@@ -13,40 +13,130 @@ const props = defineProps({
     flash: Object,
 });
 
+// Isi kotak pencarian
 const keyword = ref(props.search ?? '');
 
-// Fungsi pencarian buku
-function cari() {
-    router.get('/books', {
-        search: keyword.value,
-    }, {
-        preserveState: true,
-        replace: true,
-    });
-}
+// Hasil pencarian AJAX
+const hasilCari = ref(null);
+const sedangMencari = ref(false);
+const pesanError = ref('');
 
-// Fungsi menghapus buku
-function hapus(id) {
-    if (confirm('Yakin ingin menghapus buku ini?')) {
-        router.delete(route('books.destroy', id));
+// Timer debounce dan pembatal request
+let timer = null;
+let permintaan = null;
+
+// Data yang ditampilkan pada tabel
+const daftarBuku = computed(() => {
+    return hasilCari.value ?? props.books.data;
+});
+
+// Mengambil hasil pencarian dari server
+async function ambilHasil() {
+    // Batalkan request sebelumnya
+    if (permintaan) {
+        permintaan.abort();
+    }
+
+    const controller = new AbortController();
+    permintaan = controller;
+
+    sedangMencari.value = true;
+    pesanError.value = '';
+
+    try {
+        const respons = await axios.get(route('books.search'), {
+            params: {
+                q: keyword.value.trim(),
+            },
+            signal: controller.signal,
+        });
+
+        // Abaikan hasil request lama
+        if (permintaan !== controller) return;
+
+        hasilCari.value = respons.data;
+        sedangMencari.value = false;
+    } catch (error) {
+        // Request yang dibatalkan bukan error pencarian
+        if (
+            error.name === 'CanceledError' ||
+            axios.isCancel(error)
+        ) {
+            return;
+        }
+
+        if (permintaan !== controller) return;
+
+        sedangMencari.value = false;
+        pesanError.value =
+            'Pencarian gagal. Muat ulang halaman, lalu coba lagi.';
     }
 }
+
+// Pencarian otomatis ketika keyword berubah
+watch(keyword, (nilai) => {
+    clearTimeout(timer);
+
+    if (nilai.trim() === '') {
+        if (permintaan) {
+            permintaan.abort();
+            permintaan = null;
+        }
+
+        hasilCari.value = null;
+        sedangMencari.value = false;
+        pesanError.value = '';
+
+        return;
+    }
+
+    // Debounce 800 milidetik
+    timer = setTimeout(ambilHasil, 800);
+});
+
+// Menghapus buku
+function hapus(id) {
+    if (confirm('Yakin ingin menghapus buku ini?')) {
+        router.delete(route('books.destroy', id), {
+            onSuccess: () => {
+                if (keyword.value.trim() !== '') {
+                    ambilHasil();
+                }
+            },
+        });
+    }
+}
+
+// Membersihkan timer dan request saat halaman ditinggalkan
+onBeforeUnmount(() => {
+    clearTimeout(timer);
+
+    if (permintaan) {
+        permintaan.abort();
+        permintaan = null;
+    }
+});
 </script>
 
 <template>
     <AuthenticatedLayout>
         <div class="p-6">
-            <h1 class="mb-4 text-2xl font-bold">Data Buku</h1>
+            <h1 class="mb-4 text-2xl font-bold">
+                Data Buku
+            </h1>
 
-            <!-- Pesan berhasil -->
+            <!-- Flash message -->
             <div
-                v-if="flash?.success"
+                v-if="$page.props.flash?.success"
                 class="mb-4 rounded bg-green-100 p-3 text-green-700"
             >
-                {{ flash.success }}
+                {{ $page.props.flash.success }}
             </div>
 
-            <div v-if="$page.props.flash?.error">
+            <div
+                v-if="$page.props.flash?.error"
+                class="mb-4 rounded bg-red-100 p-3 text-red-700"
+            >
                 {{ $page.props.flash.error }}
             </div>
 
@@ -60,26 +150,33 @@ function hapus(id) {
                 </Link>
             </div>
 
-            <!-- Form pencarian -->
-            <div class="mb-4 flex gap-2">
+            <!-- Pencarian AJAX otomatis -->
+            <div class="mb-4">
                 <input
                     v-model="keyword"
-                    @keyup.enter="cari"
                     type="text"
-                    placeholder="Cari judul atau pengarang..."
+                    placeholder="Cari judul, pengarang, atau penerbit..."
                     class="rounded border p-2"
                 />
 
-                <button
-                    @click="cari"
-                    type="button"
-                    class="rounded bg-gray-700 px-4 py-2 text-white"
+                <!-- Indikator pencarian -->
+                <span
+                    v-if="sedangMencari"
+                    class="ml-3 text-gray-600"
                 >
-                    Cari
-                </button>
+                    Mencari...
+                </span>
+
+                <!-- Pesan error -->
+                <p
+                    v-if="pesanError"
+                    class="mt-2 text-red-600"
+                >
+                    {{ pesanError }}
+                </p>
             </div>
 
-            <!-- Tabel data buku -->
+            <!-- Tabel buku -->
             <div class="overflow-x-auto">
                 <table class="w-full border-collapse border">
                     <thead>
@@ -87,6 +184,7 @@ function hapus(id) {
                             <th class="border p-2">Kode Buku</th>
                             <th class="border p-2">Judul</th>
                             <th class="border p-2">Pengarang</th>
+                            <th class="border p-2">Penerbit</th>
                             <th class="border p-2">Tahun</th>
                             <th class="border p-2">Stok</th>
                             <th class="border p-2">Aksi</th>
@@ -95,7 +193,7 @@ function hapus(id) {
 
                     <tbody>
                         <tr
-                            v-for="book in books.data"
+                            v-for="book in daftarBuku"
                             :key="book.id"
                         >
                             <td class="border p-2">
@@ -108,6 +206,10 @@ function hapus(id) {
 
                             <td class="border p-2">
                                 {{ book.pengarang }}
+                            </td>
+
+                            <td class="border p-2">
+                                {{ book.penerbit ?? '-' }}
                             </td>
 
                             <td class="border p-2">
@@ -138,12 +240,13 @@ function hapus(id) {
                             </td>
                         </tr>
 
-                        <tr v-if="books.data.length === 0">
+                        <!-- Jika data kosong -->
+                        <tr v-if="daftarBuku.length === 0">
                             <td
-                                colspan="6"
+                                colspan="7"
                                 class="border p-4 text-center"
                             >
-                                Data buku tidak ditemukan.
+                                Tidak ada buku yang ditemukan.
                             </td>
                         </tr>
                     </tbody>

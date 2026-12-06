@@ -35,6 +35,31 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])
         ->name('profile.destroy');
 
+    // =========================================
+    // ROUTE AJAX / JSON
+    // Harus berada di atas Route::resource
+    // =========================================
+
+    // AJAX pencarian buku
+    Route::get('/books/search', [BookController::class, 'search'])
+        ->name('books.search');
+
+    // AJAX validasi realtime kode buku
+    Route::get('/books/cek-kode', [BookController::class, 'cekKode'])
+        ->name('books.cek-kode');
+
+    // AJAX pencarian anggota
+    Route::get('/members/search', [MemberController::class, 'search'])
+        ->name('members.search');
+
+    // AJAX validasi realtime NIS/NIM
+    Route::get('/members/cek-nis', [MemberController::class, 'cekNis'])
+        ->name('members.cek-nis');
+
+    // =========================================
+    // ROUTE CRUD RESOURCE
+    // =========================================
+
     // CRUD Buku
     Route::resource('books', BookController::class);
 
