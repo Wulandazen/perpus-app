@@ -3,6 +3,7 @@
 use App\Http\Controllers\BookController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\LoanController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
@@ -19,9 +20,9 @@ Route::get('/', function () {
 });
 
 // Dashboard
-Route::get('/dashboard', function () {
-    return Inertia::render('Dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+Route::get('/dashboard', [DashboardController::class, 'index'])
+    ->middleware(['auth', 'verified'])
+    ->name('dashboard');
 
 // Route yang membutuhkan autentikasi
 Route::middleware('auth')->group(function () {
@@ -72,6 +73,10 @@ Route::middleware('auth')->group(function () {
 
     Route::resource('loans', LoanController::class)
         ->only(['index', 'create', 'store']);
+
+    // Route pengembalian buku
+    Route::patch('loans/{loan}/kembalikan', [LoanController::class, 'kembalikan'])
+        ->name('loans.kembalikan');
 });
 
 // Authentication

@@ -15,7 +15,6 @@ class LoanController extends Controller
      */
     public function index()
     {
-        // Mengambil data peminjaman beserta relasi anggota dan buku
         $loans = Loan::with(['member', 'book'])
             ->orderByDesc('id')
             ->paginate(10);
@@ -30,11 +29,9 @@ class LoanController extends Controller
      */
     public function create()
     {
-        // Mengambil semua anggota dan mengurutkannya berdasarkan nama
         $members = Member::orderBy('nama')
             ->get(['id', 'nama', 'nis_nim']);
 
-        // Mengambil buku yang stoknya masih tersedia
         $books = Book::where('stok', '>', 0)
             ->orderBy('judul')
             ->get(['id', 'judul', 'stok']);
@@ -48,7 +45,6 @@ class LoanController extends Controller
     /**
      * Menyimpan transaksi peminjaman.
      */
-    
     public function store(Request $request)
     {
         // 1. Validasi anggota dan buku
@@ -62,7 +58,7 @@ class LoanController extends Controller
             'book_id.exists' => 'Buku yang dipilih tidak ditemukan.',
         ]);
 
-        // 2. Batasi maksimal 3 buku yang masih dipinjam oleh anggota
+        // 2. Batasi maksimal 3 buku yang masih dipinjam
         $jumlahDipinjam = Loan::where('member_id', $validated['member_id'])
             ->where('status', 'dipinjam')
             ->count();
@@ -95,9 +91,48 @@ class LoanController extends Controller
             $book->decrement('stok');
         });
 
-        // 5. Redirect dengan pesan sukses
+        // 5. Kembali ke daftar peminjaman dengan pesan sukses
         return redirect()->route('loans.index')
-            ->with('success', 'Peminjaman berhasil disimpan. Jatuh tempo 14 hari setelah tanggal pinjam dan stok buku berkurang 1.');
+            ->with('success', 'Peminjaman berhasil disimpan. Stok buku berkurang 1.');
     }
 
+    /**
+     * Memproses pengembalian buku dan menghitung denda.
+     */
+    public function kembalikan(Loan $loan)
+    {
+        // 1. Tolak jika buku sudah dikembalikan sebelumnya
+        if ($loan->status === 'dikembalikan') {
+            return back()->withErrors([
+                'loan' => 'Buku ini sudah dikembalikan sebelumnya.',
+            ]);
+        }
+
+        // 2. Hitung denda sebelum data diubah
+        $hariTerlambat = $loan->hari_terlambat;
+        $denda = $loan->perkiraan_denda;
+
+        // 3. Update peminjaman dan tambah stok buku
+        DB::transaction(function () use ($loan, $denda) {
+            $loan->update([
+                'status' => 'dikembalikan',
+                'tanggal_kembali' => today()->toDateString(),
+                'denda' => $denda,
+            ]);
+
+            // Buku kembali ke rak, stok bertambah 1
+            $loan->book->increment('stok');
+        });
+
+        // 4. Susun pesan sukses
+        $pesan = 'Buku berhasil dikembalikan. Stok buku bertambah 1.';
+
+        if ($denda > 0) {
+            $pesan .= ' Terlambat ' . $hariTerlambat . ' Hari, denda Rp'
+                . number_format($denda, 0, ',', '.') . '.';
+        }
+
+        // 5. Kembali ke halaman daftar peminjaman
+        return back()->with('success', $pesan);
+    }
 }
