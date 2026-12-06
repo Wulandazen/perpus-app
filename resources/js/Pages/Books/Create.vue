@@ -4,6 +4,7 @@ import { useForm } from '@inertiajs/vue3';
 import { ref, watch, onBeforeUnmount } from 'vue';
 import axios from 'axios';
 
+// Form tambah buku
 const form = useForm({
     kode_buku: '',
     judul: '',
@@ -13,7 +14,7 @@ const form = useForm({
     stok: 0,
 });
 
-// Status pengecekan kode buku
+// Status validasi realtime kode buku
 const pesanKode = ref('');
 const statusKode = ref('');
 const sedangMengecek = ref(false);
@@ -21,7 +22,7 @@ const sedangMengecek = ref(false);
 let timer = null;
 let permintaan = null;
 
-// Pengecekan kode buku secara realtime
+// Validasi kode buku realtime
 watch(() => form.kode_buku, (nilai) => {
     clearTimeout(timer);
 
@@ -84,7 +85,7 @@ watch(() => form.kode_buku, (nilai) => {
     }, 500);
 });
 
-// Membersihkan timer dan request ketika halaman ditinggalkan
+// Membersihkan timer dan request
 onBeforeUnmount(() => {
     clearTimeout(timer);
 
@@ -93,6 +94,7 @@ onBeforeUnmount(() => {
     }
 });
 
+// Submit form
 function submit() {
     form.post(route('books.store'));
 }
@@ -100,64 +102,129 @@ function submit() {
 
 <template>
     <AuthenticatedLayout>
-        <h1>Tambah Buku</h1>
+        <div class="p-4">
+            <h1 class="text-xl font-bold">Tambah Buku</h1>
 
-        <form @submit.prevent="submit">
-            <div>
-                <label>Kode Buku</label>
+            <form
+                @submit.prevent="submit"
+                class="mt-3 space-y-3"
+            >
+                <div>
+                    <label class="block">Kode Buku</label>
 
-                <input
-                    v-model="form.kode_buku"
-                    type="text"
+                    <input
+                        v-model="form.kode_buku"
+                        type="text"
+                    >
+
+                    <!-- Status pengecekan realtime -->
+                    <div
+                        v-if="sedangMengecek"
+                        class="text-gray-500"
+                    >
+                        Sedang memeriksa kode buku...
+                    </div>
+
+                    <div
+                        v-else-if="pesanKode"
+                        :class="statusKode === 'tersedia'
+                            ? 'text-green-600'
+                            : 'text-red-600'"
+                    >
+                        {{ pesanKode }}
+                    </div>
+
+                    <!-- Error validasi Laravel -->
+                    <div
+                        v-if="form.errors.kode_buku"
+                        class="text-red-600"
+                    >
+                        {{ form.errors.kode_buku }}
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block">Judul</label>
+                    <input
+                        v-model="form.judul"
+                        type="text"
+                    >
+
+                    <div
+                        v-if="form.errors.judul"
+                        class="text-red-600"
+                    >
+                        {{ form.errors.judul }}
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block">Pengarang</label>
+                    <input
+                        v-model="form.pengarang"
+                        type="text"
+                    >
+
+                    <div
+                        v-if="form.errors.pengarang"
+                        class="text-red-600"
+                    >
+                        {{ form.errors.pengarang }}
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block">Penerbit</label>
+                    <input
+                        v-model="form.penerbit"
+                        type="text"
+                    >
+
+                    <div
+                        v-if="form.errors.penerbit"
+                        class="text-red-600"
+                    >
+                        {{ form.errors.penerbit }}
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block">Tahun</label>
+                    <input
+                        v-model="form.tahun"
+                        type="text"
+                    >
+
+                    <div
+                        v-if="form.errors.tahun"
+                        class="text-red-600"
+                    >
+                        {{ form.errors.tahun }}
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block">Stok</label>
+                    <input
+                        v-model="form.stok"
+                        type="number"
+                    >
+
+                    <div
+                        v-if="form.errors.stok"
+                        class="text-red-600"
+                    >
+                        {{ form.errors.stok }}
+                    </div>
+                </div>
+
+                <button
+                    type="submit"
+                    :disabled="form.processing"
                 >
-
-                <p v-if="sedangMengecek">
-                    Sedang memeriksa kode buku...
-                </p>
-
-                <p
-                    v-else-if="pesanKode"
-                    :style="{
-                        color: statusKode === 'tersedia'
-                            ? 'green'
-                            : 'red'
-                    }"
-                >
-                    {{ pesanKode }}
-                </p>
-
-                <span>{{ form.errors.kode_buku }}</span>
-            </div>
-
-            <div>
-                <label>Judul</label>
-                <input v-model="form.judul" type="text">
-                <span>{{ form.errors.judul }}</span>
-            </div>
-
-            <div>
-                <label>Pengarang</label>
-                <input v-model="form.pengarang" type="text">
-                <span>{{ form.errors.pengarang }}</span>
-            </div>
-
-            <div>
-                <label>Penerbit</label>
-                <input v-model="form.penerbit" type="text">
-            </div>
-
-            <div>
-                <label>Tahun</label>
-                <input v-model="form.tahun" type="text">
-            </div>
-
-            <div>
-                <label>Stok</label>
-                <input v-model="form.stok" type="number">
-                <span>{{ form.errors.stok }}</span>
-            </div>
-
-            <button type="submit">Simpan</button>
-        </form>
+                    Simpan
+                </button>
+            </form>
+        </div>
     </AuthenticatedLayout>
 </template>
